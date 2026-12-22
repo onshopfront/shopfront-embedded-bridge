@@ -12,10 +12,16 @@ jobs:
         runs-on: ubuntu-latest
         if: "!contains(github.event.head_commit.message, 'ci skip') && !contains(github.event.head_commit.message, 'skip ci')"
         steps:
+            # Short-lived token from Switchboard that can push the release past branch protection
+            - id: release-token
+              if: github.ref == 'refs/heads/master'
+              uses: onshopfront/switchboard/.github/actions/github-token@main
+              with:
+                  access: write
+
             - uses: actions/checkout@v6
               with:
-                  # Because of branch protection, we need to use a token which can bypass a push to main
-                  token: ${{ secrets.BYPASS_TOKEN }}
+                  token: ${{ steps.release-token.outputs.token || github.token }}
 
             - name: Prepare repository
               run: git fetch --unshallow --tags
