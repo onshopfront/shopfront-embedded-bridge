@@ -40,6 +40,9 @@ const emptySaleState: ShopfrontSaleState = {
 };
 
 export class MockCurrentSale extends BaseCurrentSale {
+    // The payments passed to `addPayment`, mapped to their clones in the sale
+    protected addedPayments = new WeakMap<SalePayment, SalePayment>();
+
     constructor(application: MockApplication, saleState?: ShopfrontSaleState) {
         super(application, saleState ?? {
             ...emptySaleState,
@@ -290,7 +293,10 @@ export class MockCurrentSale extends BaseCurrentSale {
     public async addPayment(payment: SalePayment): Promise<void> {
         this.checkIfCancelled();
 
-        this.payments.push(this.clonePayment(payment));
+        const added = this.clonePayment(payment);
+
+        this.payments.push(added);
+        this.addedPayments.set(payment, added);
 
         if(payment.getStatus() === "cancelled" || payment.getStatus() === "failed") {
             // No need to update any of the totals
@@ -301,14 +307,17 @@ export class MockCurrentSale extends BaseCurrentSale {
 
         this.updatePaidTotal(payment.getAmount() - (payment.getCashout() || 0));
 
-        await this.triggerEvent("SALE_ADD_PAYMENT", {
-            payment: this.generateSaleEventPayment(payment),
-        });
+        try {
+            await this.triggerEvent("SALE_ADD_PAYMENT", {
+                payment: this.generateSaleEventPayment(payment),
+            });
+        } finally {
+            // A failing listener shouldn't stop the sale from completing
+            const remaining = this.roundNumber(this.sale.totals.sale - this.sale.totals.paid);
 
-        const remaining = this.roundNumber(this.sale.totals.sale - this.sale.totals.paid);
-
-        if(remaining <= 0) {
-            await this.clearSale();
+            if(remaining <= 0) {
+                await this.clearSale();
+            }
         }
     }
 
@@ -484,16 +493,20 @@ export class MockCurrentSale extends BaseCurrentSale {
      * Retrieves the index of a payment in the sale, or `null` if it can't be matched
      */
     protected getIndexOfPayment(payment: SalePayment): number | null {
-        let index = this.payments.indexOf(payment);
+        const index = this.payments.indexOf(this.addedPayments.get(payment) ?? payment);
 
-        if(index === -1) {
-            // Payments are cloned when added, so the original instance won't be in the sale
-            index = this.payments.findIndex((p) => {
-                return p.getId() === payment.getId() && p.getAmount() === payment.getAmount();
-            });
+        if(index !== -1) {
+            return index;
         }
 
-        return index === -1 ? null : index;
+        const status = payment.getStatus() ?? SalePaymentStatus.APPROVED;
+        const matches = this.payments.filter((p) => {
+            return p.getId() === payment.getId() &&
+                p.getAmount() === payment.getAmount() &&
+                (p.getStatus() ?? SalePaymentStatus.APPROVED) === status;
+        });
+
+        return matches.length === 1 ? this.payments.indexOf(matches[0]) : null;
     }
 
     /**
@@ -543,6 +556,8 @@ export class MockCurrentSale extends BaseCurrentSale {
             payment.getOptions()
         );
 
+        clone["type"] = payment["type"];
+        clone["rounding"] = payment["rounding"];
         clone["metaData"] = payment["metaData"];
 
         return clone;
