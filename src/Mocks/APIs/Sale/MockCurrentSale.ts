@@ -3,6 +3,7 @@ import { ProductNotExistsError, SaleCancelledError, SaleNotCancellableError } fr
 import {
     SaleCustomer,
     SalePayment,
+    SalePaymentStatus,
     SaleProduct,
     type ShopfrontSaleState,
 } from "../../../APIs/Sale/index.js";
@@ -10,7 +11,7 @@ import type {
     DirectShopfrontEvent,
     DirectShopfrontEventData,
 } from "../../../ApplicationEvents/DirectShopfront.js";
-import { type SaleEventProduct } from "../../../Events/DirectEvents/types/SaleEventData.js";
+import { type SaleEventPayment, type SaleEventProduct } from "../../../Events/DirectEvents/types/SaleEventData.js";
 import UUID from "../../../Utilities/UUID.js";
 import { MockApplication } from "../../MockApplication.js";
 
@@ -96,6 +97,34 @@ export class MockCurrentSale extends BaseCurrentSale {
                     break;
                 case "SALE_CLEAR":
                     await this.application.fireEvent("SALE_CLEAR");
+
+                    break;
+                case "SALE_ADD_PAYMENT":
+                    await this.application.fireEvent(
+                        "SALE_ADD_PAYMENT",
+                        data as DirectShopfrontEventData["SALE_ADD_PAYMENT"]
+                    );
+
+                    break;
+                case "SALE_REVERSE_PAYMENT":
+                    await this.application.fireEvent(
+                        "SALE_REVERSE_PAYMENT",
+                        data as DirectShopfrontEventData["SALE_REVERSE_PAYMENT"]
+                    );
+
+                    break;
+                case "SALE_CANCEL_PAYMENT":
+                    await this.application.fireEvent(
+                        "SALE_CANCEL_PAYMENT",
+                        data as DirectShopfrontEventData["SALE_CANCEL_PAYMENT"]
+                    );
+
+                    break;
+                case "SALE_DECLINE_PAYMENT":
+                    await this.application.fireEvent(
+                        "SALE_DECLINE_PAYMENT",
+                        data as DirectShopfrontEventData["SALE_DECLINE_PAYMENT"]
+                    );
 
                     break;
             }
@@ -265,10 +294,16 @@ export class MockCurrentSale extends BaseCurrentSale {
 
         if(payment.getStatus() === "cancelled" || payment.getStatus() === "failed") {
             // No need to update any of the totals
+            await this.triggerUnsuccessfulPaymentEvent(payment);
+
             return;
         }
 
         this.updatePaidTotal(payment.getAmount() - (payment.getCashout() || 0));
+
+        await this.triggerEvent("SALE_ADD_PAYMENT", {
+            payment: this.generateSaleEventPayment(payment),
+        });
 
         const remaining = this.roundNumber(this.sale.totals.sale - this.sale.totals.paid);
 
@@ -288,16 +323,24 @@ export class MockCurrentSale extends BaseCurrentSale {
             throw new Error("The paid total cannot be less than 0");
         }
 
+        const index = this.getIndexOfPayment(payment);
         const reversed = this.clonePayment(payment, true);
 
         this.payments.push(reversed);
 
         if(payment.getStatus() === "cancelled" || payment.getStatus() === "failed") {
             // No need to update any of the totals
+            await this.triggerUnsuccessfulPaymentEvent(reversed, true);
+
             return;
         }
 
         this.updatePaidTotal(reversed.getAmount());
+
+        await this.triggerEvent("SALE_REVERSE_PAYMENT", {
+            payment: this.generateSaleEventPayment(reversed, true),
+            index,
+        });
     }
 
     /**
@@ -438,6 +481,32 @@ export class MockCurrentSale extends BaseCurrentSale {
     }
 
     /**
+     * Retrieves the index of a payment in the sale, or `null` if it can't be matched
+     */
+    protected getIndexOfPayment(payment: SalePayment): number | null {
+        let index = this.payments.indexOf(payment);
+
+        if(index === -1) {
+            // Payments are cloned when added, so the original instance won't be in the sale
+            index = this.payments.findIndex((p) => {
+                return p.getId() === payment.getId() && p.getAmount() === payment.getAmount();
+            });
+        }
+
+        return index === -1 ? null : index;
+    }
+
+    /**
+     * Fires the event for a payment that was cancelled or declined
+     */
+    protected async triggerUnsuccessfulPaymentEvent(payment: SalePayment, reverted = false): Promise<void> {
+        await this.triggerEvent(
+            payment.getStatus() === SalePaymentStatus.CANCELLED ? "SALE_CANCEL_PAYMENT" : "SALE_DECLINE_PAYMENT",
+            { payment: this.generateSaleEventPayment(payment, reverted) }
+        );
+    }
+
+    /**
      * Clones a sale product so it can be added to the sale
      */
     protected cloneProduct(product: SaleProduct): SaleProduct {
@@ -526,6 +595,32 @@ export class MockCurrentSale extends BaseCurrentSale {
             metaData             : product.getMetaData(),
             lineId               : "",
             priceList            : false,
+        };
+    }
+
+    /**
+     * Generates a SaleEventPayment from a SalePayment
+     */
+    protected generateSaleEventPayment(payment: SalePayment, reverted = false): SaleEventPayment {
+        const status = payment.getStatus() ?? SalePaymentStatus.APPROVED;
+        const options = payment.getOptions();
+
+        return {
+            method       : payment.getId(),
+            type         : payment.getType() ?? "",
+            status,
+            amount       : payment.getAmount(),
+            cashout      : payment.getCashout() ?? 0,
+            rounding     : payment.getRounding() ?? 0,
+            metadata     : JSON.stringify(payment.getMetaData()),
+            registerId   : this.getRegister() ?? "",
+            userId       : "",
+            reverted,
+            uploaded     : false,
+            receipt      : options?.receipt,
+            subtype      : options?.subtype,
+            voucherRefund: options?.voucherRefund,
+            cancelledAt  : status === SalePaymentStatus.CANCELLED ? new Date() : null,
         };
     }
 

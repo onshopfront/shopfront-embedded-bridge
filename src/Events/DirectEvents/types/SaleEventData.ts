@@ -79,3 +79,23 @@ export interface SaleEventProduct {
     lineId: string; // Unique ID for this line, only used internally to track state
     priceList: boolean;
 }
+
+export type SaleEventPaymentStatus = "completed" | "approved" | "cancelled" | "failed" | "declined";
+
+export interface SaleEventPayment {
+    method: string;
+    type: string;
+    status: SaleEventPaymentStatus;
+    amount: number; // Negative for refunds and reversals
+    cashout: number;
+    rounding: number;
+    metadata: string; // JSON encoded
+    registerId: string;
+    userId: string;
+    reverted: boolean; // Whether this is a reversal, including unsuccessful ones
+    uploaded: boolean;
+    receipt?: string;
+    subtype?: string;
+    voucherRefund?: boolean;
+    cancelledAt: Date | null;
+}
