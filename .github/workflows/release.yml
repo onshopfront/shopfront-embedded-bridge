@@ -12,12 +12,41 @@ jobs:
         runs-on: ubuntu-latest
         if: "!contains(github.event.head_commit.message, 'ci skip') && !contains(github.event.head_commit.message, 'skip ci')"
         steps:
-            # Short-lived token from Switchboard that can push the release past branch protection
-            - id: release-token
+            # Short-lived token from Switchboard that can push the release past branch protection.
+            # Public repositories can't use Switchboard's `github-token` action, so it's called directly.
+            - name: Get release token
+              id: release-token
               if: github.ref == 'refs/heads/master'
-              uses: onshopfront/switchboard/.github/actions/github-token@main
-              with:
-                  access: write
+              shell: bash
+              env:
+                  SWITCHBOARD_URL: https://api.switchboard.posliquor.com.au
+                  SWITCHBOARD_AUDIENCE: https://switchboard.posliquor.com.au
+              run: |
+                  oidc_token=$(curl -sS --fail -G "$ACTIONS_ID_TOKEN_REQUEST_URL" \
+                      -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                      --data-urlencode "audience=$SWITCHBOARD_AUDIENCE" | jq -er .value)
+                  echo "::add-mask::$oidc_token"
+
+                  body=$(jq -nc --arg repository "${GITHUB_REPOSITORY#*/}" \
+                      '{repositories: [$repository], access: "write"}')
+
+                  # The logs are public, so only the status code is shown when this fails
+                  response_file=$(mktemp)
+                  status=$(curl -sS -o "$response_file" -w "%{http_code}" -X POST \
+                      "$SWITCHBOARD_URL/provider/github/token" \
+                      -H "Authorization: Bearer $oidc_token" \
+                      -H "Content-Type: application/json" \
+                      -d "$body") || true
+
+                  if [ "$status" != "200" ]; then
+                      echo "::error::Switchboard didn't issue a token (status $status)"
+                      exit 1
+                  fi
+
+                  token=$(jq -er .token "$response_file")
+                  rm "$response_file"
+                  echo "::add-mask::$token"
+                  echo "token=$token" >> "$GITHUB_OUTPUT"
 
             - uses: actions/checkout@v6
               with:
