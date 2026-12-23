@@ -1281,6 +1281,38 @@ suite("Testing the methods of the mock `Application` class", () => {
                 assert(sale.getPaidTotal()).equals(0);
             });
 
+            test("When a payment from the sale is added again, reversing it uses its own index", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10));
+
+                const [ payment ] = sale.getPayments();
+
+                await sale.addPayment(payment);
+                await sale.reversePayment(payment);
+
+                assert(events[2].index).equals(0);
+            });
+
+            test("A sale started by a payment listener isn't cleared", async () => {
+                const application = createMockedApplication();
+                const sale = await application.getCurrentSale();
+
+                if(!sale) {
+                    throw new Error("Unable to get current sale");
+                }
+
+                application.addEventListener("SALE_ADD_PAYMENT", async () => {
+                    await sale.clearSale();
+                    await sale.addProduct(new SaleProduct("free-product-id", 1, 0));
+                });
+
+                await sale.addProduct(new SaleProduct("product-id", 1, 50));
+                await sale.addPayment(new SalePayment("payment-id", 50));
+
+                assert(sale.getProducts().map((product) => product.getId())).equals([ "free-product-id" ]);
+            });
+
             test("When the reversed payment isn't in the sale, the index is `null`", async () => {
                 const { sale, events } = await createSaleWithEvents();
 

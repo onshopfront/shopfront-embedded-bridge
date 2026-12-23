@@ -307,15 +307,18 @@ export class MockCurrentSale extends BaseCurrentSale {
 
         this.updatePaidTotal(payment.getAmount() - (payment.getCashout() || 0));
 
+        const paidSale = this.sale;
+
         try {
             await this.triggerEvent("SALE_ADD_PAYMENT", {
                 payment: this.generateSaleEventPayment(payment),
             });
         } finally {
             // A failing listener shouldn't stop the sale from completing
-            const remaining = this.roundNumber(this.sale.totals.sale - this.sale.totals.paid);
+            const remaining = this.roundNumber(paidSale.totals.sale - paidSale.totals.paid);
 
-            if(remaining <= 0) {
+            // The listener may have already started a new sale
+            if(this.sale === paidSale && remaining <= 0) {
                 await this.clearSale();
             }
         }
@@ -493,7 +496,8 @@ export class MockCurrentSale extends BaseCurrentSale {
      * Retrieves the index of a payment in the sale, or `null` if it can't be matched
      */
     protected getIndexOfPayment(payment: SalePayment): number | null {
-        const index = this.payments.indexOf(this.addedPayments.get(payment) ?? payment);
+        const inSale = this.payments.includes(payment) ? payment : this.addedPayments.get(payment);
+        const index = inSale ? this.payments.indexOf(inSale) : -1;
 
         if(index !== -1) {
             return index;
