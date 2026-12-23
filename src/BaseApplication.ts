@@ -23,11 +23,15 @@ import { AudioPermissionChange } from "./Events/AudioPermissionChange.js";
 import { AudioReady } from "./Events/AudioReady.js";
 import type { BaseEvent } from "./Events/BaseEvent.js";
 import { SaleAddCustomer } from "./Events/DirectEvents/SaleAddCustomer.js";
+import { SaleAddPayment } from "./Events/DirectEvents/SaleAddPayment.js";
 import { SaleAddProduct } from "./Events/DirectEvents/SaleAddProduct.js";
+import { SaleCancelPayment } from "./Events/DirectEvents/SaleCancelPayment.js";
 import { SaleChangeQuantity } from "./Events/DirectEvents/SaleChangeQuantity.js";
 import { SaleClear } from "./Events/DirectEvents/SaleClear.js";
+import { SaleDeclinePayment } from "./Events/DirectEvents/SaleDeclinePayment.js";
 import { SaleRemoveCustomer } from "./Events/DirectEvents/SaleRemoveCustomer.js";
 import { SaleRemoveProduct } from "./Events/DirectEvents/SaleRemoveProduct.js";
+import { SaleReversePayment } from "./Events/DirectEvents/SaleReversePayment.js";
 import { SaleUpdateProducts } from "./Events/DirectEvents/SaleUpdateProducts.js";
 import { FormatIntegratedProduct } from "./Events/FormatIntegratedProduct.js";
 import { FulfilmentCollectOrder } from "./Events/FulfilmentCollectOrder.js";
@@ -143,6 +147,10 @@ export abstract class BaseApplication {
         SALE_ADD_CUSTOMER   : new Map(),
         SALE_REMOVE_CUSTOMER: new Map(),
         SALE_CLEAR          : new Map(),
+        SALE_ADD_PAYMENT    : new Map(),
+        SALE_REVERSE_PAYMENT: new Map(),
+        SALE_CANCEL_PAYMENT : new Map(),
+        SALE_DECLINE_PAYMENT: new Map(),
     };
     public database: BaseDatabase;
 
@@ -236,6 +244,26 @@ export abstract class BaseApplication {
                     break;
                 case "SALE_CLEAR":
                     c = new SaleClear(callback);
+                    this.directListeners[event].set(callback, c);
+
+                    break;
+                case "SALE_ADD_PAYMENT":
+                    c = new SaleAddPayment(callback);
+                    this.directListeners[event].set(callback, c);
+
+                    break;
+                case "SALE_REVERSE_PAYMENT":
+                    c = new SaleReversePayment(callback);
+                    this.directListeners[event].set(callback, c);
+
+                    break;
+                case "SALE_CANCEL_PAYMENT":
+                    c = new SaleCancelPayment(callback);
+                    this.directListeners[event].set(callback, c);
+
+                    break;
+                case "SALE_DECLINE_PAYMENT":
+                    c = new SaleDeclinePayment(callback);
                     this.directListeners[event].set(callback, c);
 
                     break;

@@ -12,7 +12,11 @@ export {
 export { BaseBridge } from "./BaseBridge.js";
 export { Bridge } from "./Bridge.js";
 export * from "./EmitableEvents/index.js";
-export type { SaleEventProduct } from "./Events/DirectEvents/types/SaleEventData.js";
+export type {
+    SaleEventPayment,
+    SaleEventPaymentStatus,
+    SaleEventProduct,
+} from "./Events/DirectEvents/types/SaleEventData.js";
 export type {
     FormattedSaleProduct,
     FormattedSaleProductType,
