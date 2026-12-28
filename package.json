@@ -40,7 +40,6 @@
         "Zachary Stanford"
     ],
     "devDependencies": {
-        "@auto-it/all-contributors": "^11.3.0",
         "@auto-it/jira": "^11.3.0",
         "@onshopfront/core": "^0.1.113",
         "auto": "^11.3.0",
@@ -63,7 +62,6 @@
                     "setRcToken": false
                 }
             ],
-            "all-contributors",
             [
                 "jira",
                 "https://onshopfront.atlassian.net"
