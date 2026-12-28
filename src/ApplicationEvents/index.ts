@@ -1,8 +1,12 @@
 export type {
     SaleAddCustomerEvent,
+    SaleAddPaymentEvent,
     SaleAddProductEvent,
+    SaleCancelPaymentEvent,
     SaleChangeQuantityEvent,
+    SaleDeclinePaymentEvent,
     SaleRemoveProductEvent,
+    SaleReversePaymentEvent,
     SaleUpdateProductsEvent,
 } from "./DirectShopfront.js";
 export type {

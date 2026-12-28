@@ -1,11 +1,15 @@
 import { SaleAddCustomer } from "../Events/DirectEvents/SaleAddCustomer.js";
+import { SaleAddPayment } from "../Events/DirectEvents/SaleAddPayment.js";
 import { SaleAddProduct } from "../Events/DirectEvents/SaleAddProduct.js";
+import { SaleCancelPayment } from "../Events/DirectEvents/SaleCancelPayment.js";
 import { SaleChangeQuantity } from "../Events/DirectEvents/SaleChangeQuantity.js";
 import { SaleClear } from "../Events/DirectEvents/SaleClear.js";
+import { SaleDeclinePayment } from "../Events/DirectEvents/SaleDeclinePayment.js";
 import { SaleRemoveCustomer } from "../Events/DirectEvents/SaleRemoveCustomer.js";
 import { SaleRemoveProduct } from "../Events/DirectEvents/SaleRemoveProduct.js";
+import { SaleReversePayment } from "../Events/DirectEvents/SaleReversePayment.js";
 import { SaleUpdateProducts } from "../Events/DirectEvents/SaleUpdateProducts.js";
-import type { SaleEventProduct } from "../Events/DirectEvents/types/SaleEventData.js";
+import type { SaleEventPayment, SaleEventProduct } from "../Events/DirectEvents/types/SaleEventData.js";
 import type { MaybePromise } from "../Utilities/MiscTypes.js";
 import type { ListenableFromShopfrontEvent } from "./ToShopfront.js";
 
@@ -34,6 +38,23 @@ export interface SaleAddCustomerEvent {
     };
 }
 
+export interface SaleAddPaymentEvent {
+    payment: SaleEventPayment;
+}
+
+export interface SaleReversePaymentEvent {
+    payment: SaleEventPayment;
+    index: number | null; // The position of the reversed payment in the sale, `null` if unmatched
+}
+
+export interface SaleCancelPaymentEvent {
+    payment: SaleEventPayment;
+}
+
+export interface SaleDeclinePaymentEvent {
+    payment: SaleEventPayment;
+}
+
 export interface DirectShopfrontEventData {
     SALE_ADD_PRODUCT: SaleAddProductEvent;
     SALE_REMOVE_PRODUCT: SaleRemoveProductEvent;
@@ -42,6 +63,10 @@ export interface DirectShopfrontEventData {
     SALE_ADD_CUSTOMER: SaleAddCustomerEvent;
     SALE_REMOVE_CUSTOMER: undefined;
     SALE_CLEAR: undefined;
+    SALE_ADD_PAYMENT: SaleAddPaymentEvent;
+    SALE_REVERSE_PAYMENT: SaleReversePaymentEvent;
+    SALE_CANCEL_PAYMENT: SaleCancelPaymentEvent;
+    SALE_DECLINE_PAYMENT: SaleDeclinePaymentEvent;
 }
 
 export interface DirectShopfrontCallbacks {
@@ -52,6 +77,10 @@ export interface DirectShopfrontCallbacks {
     SALE_ADD_CUSTOMER: (event: DirectShopfrontEventData["SALE_ADD_CUSTOMER"]) => MaybePromise<void>;
     SALE_REMOVE_CUSTOMER: () => MaybePromise<void>;
     SALE_CLEAR: () => MaybePromise<void>;
+    SALE_ADD_PAYMENT: (event: DirectShopfrontEventData["SALE_ADD_PAYMENT"]) => MaybePromise<void>;
+    SALE_REVERSE_PAYMENT: (event: DirectShopfrontEventData["SALE_REVERSE_PAYMENT"]) => MaybePromise<void>;
+    SALE_CANCEL_PAYMENT: (event: DirectShopfrontEventData["SALE_CANCEL_PAYMENT"]) => MaybePromise<void>;
+    SALE_DECLINE_PAYMENT: (event: DirectShopfrontEventData["SALE_DECLINE_PAYMENT"]) => MaybePromise<void>;
 }
 
 export interface DirectShopfront {
@@ -62,6 +91,10 @@ export interface DirectShopfront {
     SALE_ADD_CUSTOMER: SaleAddCustomer;
     SALE_REMOVE_CUSTOMER: SaleRemoveCustomer;
     SALE_CLEAR: SaleClear;
+    SALE_ADD_PAYMENT: SaleAddPayment;
+    SALE_REVERSE_PAYMENT: SaleReversePayment;
+    SALE_CANCEL_PAYMENT: SaleCancelPayment;
+    SALE_DECLINE_PAYMENT: SaleDeclinePayment;
 }
 
 export type DirectShopfrontEvent = keyof DirectShopfront;
@@ -74,6 +107,10 @@ export const directShopfrontEvents: Array<DirectShopfrontEvent> = [
     "SALE_ADD_CUSTOMER",
     "SALE_REMOVE_CUSTOMER",
     "SALE_CLEAR",
+    "SALE_ADD_PAYMENT",
+    "SALE_REVERSE_PAYMENT",
+    "SALE_CANCEL_PAYMENT",
+    "SALE_DECLINE_PAYMENT",
 ] as const;
 
 /**

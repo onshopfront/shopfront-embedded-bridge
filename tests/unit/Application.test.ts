@@ -11,12 +11,12 @@ import { InternalMessageSource } from "../../src/APIs/InternalMessages/InternalM
 import type { SaleData } from "../../src/APIs/Sale/BaseSale.js";
 import { Sale } from "../../src/APIs/Sale/Sale.js";
 import { SaleCustomer } from "../../src/APIs/Sale/SaleCustomer.js";
-import { SalePayment } from "../../src/APIs/Sale/SalePayment.js";
+import { SalePayment, SalePaymentStatus } from "../../src/APIs/Sale/SalePayment.js";
 import { SaleProduct } from "../../src/APIs/Sale/SaleProduct.js";
 import type { ShopfrontSaleState } from "../../src/APIs/Sale/ShopfrontSaleState.js";
 import { Application } from "../../src/Application.js";
 import { Bridge } from "../../src/Bridge.js";
-import type { SaleEventProduct } from "../../src/Events/DirectEvents/types/SaleEventData.js";
+import type { SaleEventPayment, SaleEventProduct } from "../../src/Events/DirectEvents/types/SaleEventData.js";
 import type { FormattedSaleProduct } from "../../src/Events/FormatIntegratedProduct.js";
 import type { CompletedSale } from "../../src/Events/SaleComplete.js";
 import { mockApplication } from "../../src/Mocks/index.js";
@@ -53,6 +53,28 @@ const blankSaleData: SaleData = {
     metaData      : {},
     isCancellable : true,
 };
+
+const salePayment: SaleEventPayment = {
+    method     : "payment-id",
+    type       : "cash",
+    status     : "completed",
+    amount     : 10,
+    cashout    : 0,
+    rounding   : 0,
+    metadata   : "{}",
+    registerId : "register-id",
+    userId     : "user-id",
+    reverted   : false,
+    uploaded   : false,
+    cancelledAt: null,
+};
+
+const paymentEvents = [
+    "SALE_ADD_PAYMENT",
+    "SALE_REVERSE_PAYMENT",
+    "SALE_CANCEL_PAYMENT",
+    "SALE_DECLINE_PAYMENT",
+] as const;
 
 suite("Testing the methods of the mock `Application` class", () => {
     suite("The `mockApplication` method can return a mocked Application", () => {
@@ -136,6 +158,21 @@ suite("Testing the methods of the mock `Application` class", () => {
 
             assert(application["directListeners"]["SALE_CLEAR"]?.size).equals(1);
 
+            application.addEventListener("SALE_ADD_PAYMENT", noop);
+
+            assert(application["directListeners"]["SALE_ADD_PAYMENT"]?.size).equals(1);
+
+            application.addEventListener("SALE_REVERSE_PAYMENT", noop);
+
+            assert(application["directListeners"]["SALE_REVERSE_PAYMENT"]?.size).equals(1);
+
+            application.addEventListener("SALE_CANCEL_PAYMENT", noop);
+
+            assert(application["directListeners"]["SALE_CANCEL_PAYMENT"]?.size).equals(1);
+
+            application.addEventListener("SALE_DECLINE_PAYMENT", noop);
+
+            assert(application["directListeners"]["SALE_DECLINE_PAYMENT"]?.size).equals(1);
         });
 
         test("All FromShopfront events can be listened to", () => {
@@ -376,6 +413,91 @@ suite("Testing the methods of the mock `Application` class", () => {
                 await application.fireEvent("SALE_CLEAR");
 
                 assert(callback.mock.calls.length).equals(1);
+            });
+
+            test("The `SALE_ADD_PAYMENT` event can be triggered", async () => {
+                const callback = mock.fn();
+
+                application.addEventListener("SALE_ADD_PAYMENT", callback);
+
+                await application.fireEvent("SALE_ADD_PAYMENT", { payment: salePayment });
+
+                assert(callback.mock.calls.length).equals(1);
+                assert(callback).wasLastCalledWith({ payment: salePayment });
+            });
+
+            test("The `SALE_CANCEL_PAYMENT` event can be triggered", async () => {
+                const callback = mock.fn();
+
+                application.addEventListener("SALE_CANCEL_PAYMENT", callback);
+
+                await application.fireEvent("SALE_CANCEL_PAYMENT", { payment: salePayment });
+
+                assert(callback.mock.calls.length).equals(1);
+                assert(callback).wasLastCalledWith({ payment: salePayment });
+            });
+
+            test("The `SALE_DECLINE_PAYMENT` event can be triggered", async () => {
+                const callback = mock.fn();
+
+                application.addEventListener("SALE_DECLINE_PAYMENT", callback);
+
+                await application.fireEvent("SALE_DECLINE_PAYMENT", { payment: salePayment });
+
+                assert(callback.mock.calls.length).equals(1);
+                assert(callback).wasLastCalledWith({ payment: salePayment });
+            });
+
+            test("The `SALE_REVERSE_PAYMENT` event can be triggered", async () => {
+                const callback = mock.fn();
+
+                application.addEventListener("SALE_REVERSE_PAYMENT", callback);
+
+                await application.fireEvent("SALE_REVERSE_PAYMENT", { payment: salePayment, index: 2 });
+
+                assert(callback).wasLastCalledWith({ payment: salePayment, index: 2 });
+
+                await application.fireEvent("SALE_REVERSE_PAYMENT", { payment: salePayment, index: null });
+
+                assert(callback).wasLastCalledWith({ payment: salePayment, index: null });
+                assert(callback.mock.calls.length).equals(2);
+            });
+
+            test("Payment event listeners can be removed", async () => {
+                const application = createMockedApplication();
+                const callback = mock.fn();
+
+                for(const event of paymentEvents) {
+                    application.addEventListener(event, callback);
+                    application.removeEventListener(event, callback);
+
+                    assert(application["directListeners"][event].size).equals(0);
+
+                    await application["emit"](event, { payment: salePayment, index: 0 }, "");
+                }
+
+                assert(callback.mock.calls.length).equals(0);
+            });
+
+            test("Malformed payment events are ignored", async () => {
+                const application = createMockedApplication();
+                const callback = mock.fn();
+
+                for(const event of paymentEvents) {
+                    application.addEventListener(event, callback);
+
+                    for(const listener of application["directListeners"][event].values()) {
+                        await listener.emit(undefined);
+                        await listener.emit(null);
+                        await listener.emit("payment");
+                        await listener.emit({});
+                        await listener.emit({ index: 0 });
+                    }
+                }
+
+                await application["emit"]("SALE_REVERSE_PAYMENT", { payment: salePayment }, "");
+
+                assert(callback.mock.calls.length).equals(0);
             });
         });
 
@@ -1017,6 +1139,226 @@ suite("Testing the methods of the mock `Application` class", () => {
             await sale.removeCustomer();
 
             assert(callback.mock.calls.length).equals(1);
+        });
+
+        suite("Only the event matching the outcome of a payment is fired", () => {
+            /**
+             * Creates a sale with a product, recording the payment events it fires
+             */
+            const createSaleWithEvents = async () => {
+                const application = createMockedApplication();
+                const events: Array<{ event: string; payment: SaleEventPayment; index?: number | null; }> = [];
+
+                for(const event of paymentEvents) {
+                    application.addEventListener(event, (data: { payment: SaleEventPayment; }) => {
+                        events.push({ event, ...data });
+                    });
+                }
+
+                const sale = await application.getCurrentSale();
+
+                if(!sale) {
+                    throw new Error("Unable to get current sale");
+                }
+
+                await sale.addProduct(new SaleProduct("product-id", 1, 50));
+
+                return { sale, events };
+            };
+
+            test("When a payment is added, the `SALE_ADD_PAYMENT` event is fired", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10, 0, undefined, { metaData: { key: "value" } }));
+
+                assert(events.length).equals(1);
+                assert(events[0].event).equals("SALE_ADD_PAYMENT");
+                assert(events[0].payment.method).equals("payment-id");
+                assert(events[0].payment.status).equals("completed");
+                assert(events[0].payment.amount).equals(10);
+                assert(events[0].payment.metadata).equals("{\"key\":\"value\"}");
+                assert(events[0].payment.reverted).equals(false);
+                assert(events[0].payment.cancelledAt).equals(null);
+            });
+
+            test("When a payment is reversed, the `SALE_REVERSE_PAYMENT` event is fired", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-a-id", 10));
+                await sale.addPayment(new SalePayment("payment-b-id", 15));
+                await sale.reversePayment(new SalePayment("payment-b-id", 15));
+
+                assert(events.length).equals(3);
+                assert(events[2].event).equals("SALE_REVERSE_PAYMENT");
+                assert(events[2].index).equals(1);
+                assert(events[2].payment.amount).equals(-15);
+                assert(events[2].payment.reverted).equals(true);
+            });
+
+            test("When identical payments exist, the index is of the payment that was reversed", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10));
+                await sale.addPayment(new SalePayment("payment-id", 10));
+                await sale.reversePayment(sale.getPayments()[1]);
+
+                assert(events[2].index).equals(1);
+            });
+
+            test("When the original payment is reversed, the index is of its copy in the sale", async () => {
+                const { sale, events } = await createSaleWithEvents();
+                const payment = new SalePayment("payment-id", 10);
+
+                await sale.addPayment(new SalePayment("payment-id", 10, 0, SalePaymentStatus.CANCELLED));
+                await sale.addPayment(new SalePayment("payment-id", 10));
+                await sale.addPayment(payment);
+                await sale.reversePayment(payment);
+
+                assert(events[3].event).equals("SALE_REVERSE_PAYMENT");
+                assert(events[3].index).equals(2);
+            });
+
+            test("Payments with a different status aren't matched when reversing", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10, 0, SalePaymentStatus.CANCELLED));
+                await sale.addPayment(new SalePayment("payment-id", 10));
+                await sale.reversePayment(new SalePayment("payment-id", 10));
+
+                assert(events[2].index).equals(1);
+            });
+
+            test("When multiple payments could be the reversed payment, the index is `null`", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10));
+                await sale.addPayment(new SalePayment("payment-id", 10));
+                await sale.reversePayment(new SalePayment("payment-id", 10));
+
+                assert(events[2].index).equals(null);
+            });
+
+            test("The type and rounding of a payment are kept when it's reversed", async () => {
+                const { sale, events } = await createSaleWithEvents();
+                const payment = SalePayment.HydrateFromState({
+                    method  : "payment-id",
+                    type    : "cash",
+                    status  : "completed",
+                    amount  : 10,
+                    cashout : 0,
+                    rounding: 0.02,
+                    metadata: "{}",
+                });
+
+                await sale.addPayment(payment);
+                await sale.reversePayment(payment);
+
+                assert(events[1].payment.type).equals("cash");
+                assert(events[1].payment.rounding).equals(0.02);
+            });
+
+            test("A fully paid sale is completed when a payment listener fails", async () => {
+                const application = createMockedApplication();
+                const sale = await application.getCurrentSale();
+
+                if(!sale) {
+                    throw new Error("Unable to get current sale");
+                }
+
+                application.addEventListener("SALE_ADD_PAYMENT", () => {
+                    throw new Error("Listener failed");
+                });
+
+                // Totals are shared between new mock sales, so make sure they start at 0
+                await sale.clearSale();
+                await sale.addProduct(new SaleProduct("product-id", 1, 50));
+
+                const error = await sale.addPayment(new SalePayment("payment-id", 50)).catch((e: unknown) => e);
+
+                assert(error).equals(new Error("Listener failed"));
+
+                assert(sale.getProducts()).equals([]);
+                assert(sale.getPaidTotal()).equals(0);
+            });
+
+            test("When a payment from the sale is added again, reversing it uses its own index", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10));
+
+                const [ payment ] = sale.getPayments();
+
+                await sale.addPayment(payment);
+                await sale.reversePayment(payment);
+
+                assert(events[2].index).equals(0);
+            });
+
+            test("A sale started by a payment listener isn't cleared", async () => {
+                const application = createMockedApplication();
+                const sale = await application.getCurrentSale();
+
+                if(!sale) {
+                    throw new Error("Unable to get current sale");
+                }
+
+                application.addEventListener("SALE_ADD_PAYMENT", async () => {
+                    await sale.clearSale();
+                    await sale.addProduct(new SaleProduct("free-product-id", 1, 0));
+                });
+
+                await sale.addProduct(new SaleProduct("product-id", 1, 50));
+                await sale.addPayment(new SalePayment("payment-id", 50));
+
+                assert(sale.getProducts().map((product) => product.getId())).equals([ "free-product-id" ]);
+            });
+
+            test("When the reversed payment isn't in the sale, the index is `null`", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10));
+                await sale.reversePayment(new SalePayment("other-payment-id", 5));
+
+                assert(events[1].event).equals("SALE_REVERSE_PAYMENT");
+                assert(events[1].index).equals(null);
+            });
+
+            test("When a payment is cancelled, the `SALE_CANCEL_PAYMENT` event is fired", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10, 0, SalePaymentStatus.CANCELLED));
+
+                assert(events.length).equals(1);
+                assert(events[0].event).equals("SALE_CANCEL_PAYMENT");
+                assert(events[0].payment.reverted).equals(false);
+                assert(events[0].payment.cancelledAt instanceof Date).equals(true);
+            });
+
+            test("When a payment is declined, the `SALE_DECLINE_PAYMENT` event is fired", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10, 0, SalePaymentStatus.DECLINED));
+
+                assert(events.length).equals(1);
+                assert(events[0].event).equals("SALE_DECLINE_PAYMENT");
+                assert(events[0].payment.status).equals("failed");
+            });
+
+            test("Unsuccessful reversals are cancelled or declined with `reverted` set", async () => {
+                const { sale, events } = await createSaleWithEvents();
+
+                await sale.addPayment(new SalePayment("payment-id", 10));
+                await sale.reversePayment(new SalePayment("payment-id", 10, 0, SalePaymentStatus.CANCELLED));
+                await sale.reversePayment(new SalePayment("payment-id", 10, 0, SalePaymentStatus.DECLINED));
+
+                assert(events.map(({ event }) => event)).equals([
+                    "SALE_ADD_PAYMENT",
+                    "SALE_CANCEL_PAYMENT",
+                    "SALE_DECLINE_PAYMENT",
+                ]);
+                assert(events[1].payment.reverted).equals(true);
+                assert(events[2].payment.reverted).equals(true);
+            });
         });
     });
 });
