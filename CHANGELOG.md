@@ -1,3 +1,16 @@
+# v3.0.22 (Mon Dec 28 2026)
+
+#### 🐛 Bug Fix
+
+- Remove the unused all-contributors release plugin [#41](https://github.com/onshopfront/shopfront-embedded-bridge/pull/41) ([@g4ther](https://github.com/g4ther))
+- Embedded API - Add direct events for sale payments [#40](https://github.com/onshopfront/shopfront-embedded-bridge/pull/40) ([@g4ther](https://github.com/g4ther))
+
+#### Authors: 1
+
+- Nicholas Clark ([@g4ther](https://github.com/g4ther))
+
+---
+
 # v3.0.21 (Tue Oct 13 2026)
 
 #### 🐛 Bug Fix
